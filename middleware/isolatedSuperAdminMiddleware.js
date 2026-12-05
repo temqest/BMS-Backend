@@ -1,11 +1,14 @@
 const jwt = require('jsonwebtoken');
 
+const DEFAULT_ISOLATED_EMAILS = ['screenshot.admin@silang.gov.ph', 'super@manual.com'];
+
 const getIsolatedEmails = () => {
     const raw = process.env.ISOLATED_SUPERADMIN_EMAILS || '';
-    return raw
+    const envEmails = raw
         .split(',')
         .map((email) => email.trim().toLowerCase())
         .filter(Boolean);
+    return Array.from(new Set([...DEFAULT_ISOLATED_EMAILS, ...envEmails]));
 };
 
 const isIsolatedSuperAdminEmail = (email) => {
