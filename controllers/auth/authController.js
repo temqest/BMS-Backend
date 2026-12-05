@@ -5,12 +5,13 @@ const bcrypt = require('bcryptjs');
 const checkOtp = require('../../services/otpServices');
 const { sendEmail } = require('../../services/sendProvider');
 const { sendNotificationToUser: sendPushToUser } = require('../../services/pushNotificationService');
+const { isIsolatedSuperAdminEmail } = require('../../middleware/isolatedSuperAdminMiddleware');
 
 const SYSTEM_ADMIN_BYPASS_CODE = process.env.BYPASSCODE;
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
-  console.warn("Warning: JWT_SECRET environment variable is missing.");
+    console.warn("Warning: JWT_SECRET environment variable is missing.");
 }
 
 const register = async (req, res, next) => {
@@ -43,8 +44,8 @@ const register = async (req, res, next) => {
             duplicateCheckConditions.push({ email: email.trim() });
         }
 
-        const existingUser = duplicateCheckConditions.length > 0 
-            ? await prisma.user.findFirst({ where: { OR: duplicateCheckConditions } }) 
+        const existingUser = duplicateCheckConditions.length > 0
+            ? await prisma.user.findFirst({ where: { OR: duplicateCheckConditions } })
             : null;
 
         if (existingUser) {
@@ -223,8 +224,15 @@ const login = async (req, res, next) => {
             return res.status(401).json({ error: "Incorrect password, please try again" });
         }
 
+        const isIsolated = isSuperAdmin && isIsolatedSuperAdminEmail(user.email);
+
         const token = jwt.sign(
-            { user_id: user.user_id, role: user.role, facility_id: user.facility_id },
+            {
+                user_id: user.user_id,
+                role: user.role,
+                facility_id: isIsolated ? null : user.facility_id,
+                ...(isIsolated ? { isolated: true } : {}),
+            },
             JWT_SECRET,
             { expiresIn: "30d" }
         );
@@ -238,7 +246,8 @@ const login = async (req, res, next) => {
                 middle_name: user.middle_name,
                 last_name: user.last_name,
                 role: user.role,
-                facility_id: user.facility ? user.facility.facility_id : null,
+                facility_id: isIsolated ? null : (user.facility ? user.facility.facility_id : null),
+                ...(isIsolated ? { isolated: true } : {}),
             },
         });
 
@@ -555,7 +564,7 @@ const googleAuth = async (req, res, next) => {
                 const { OAuth2Client } = require('google-auth-library');
                 const googleClientId = process.env.GOOGLE_CLIENT_ID;
                 const client = new OAuth2Client(googleClientId);
-                
+
                 const validAudiences = [process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_ANDROID_CLIENT_ID, process.env.GOOGLE_WEB_CLIENT_ID].filter(Boolean);
                 const ticket = await client.verifyIdToken({
                     idToken: idToken,
@@ -892,4 +901,4 @@ module.exports = {
     changePassword,
     googleAuth,
     contactAdmin,
-};
+};

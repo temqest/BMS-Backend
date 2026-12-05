@@ -27,6 +27,7 @@ const appointmentRouter = require('./router/scheduling/appointmentRouter');
 const calendarRouter = require('./router/facility/calendarRouter');
 
 const { apiLimiter } = require('./middleware/rateLimmiter');
+const { isolatedSuperAdminGuard } = require('./middleware/isolatedSuperAdminMiddleware');
 
 const sendRouter = require('./router/communications/sendRouter');
 const userRouter = require('./router/auth/userRouter');
@@ -133,6 +134,7 @@ app.get('/api/v1/health/channels', (req, res) => {
 })
 
 app.use('/api/v1', apiLimiter);
+app.use('/api/v1', isolatedSuperAdminGuard);
 
 app.use('/api/v1/auth', authRouter);
 
@@ -176,8 +178,8 @@ app.use('/api/v1/sync', syncRouter)
 app.use('/api/v1/send', sendRouter)
 
 app.use('/api/v1/user', userRouter)
-app.use('/api/users', userRouter)
-app.use('/api/user', userRouter)
+app.use('/api/users', isolatedSuperAdminGuard, userRouter)
+app.use('/api/user', isolatedSuperAdminGuard, userRouter)
 
 app.use((err, req, res, next) => {
     logger.serverError(err, req);
