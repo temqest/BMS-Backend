@@ -197,7 +197,6 @@ const { initScheduler } = require('./services/schedulerService');
 httpServer.listen(PORT, () => {
     logger.success('STARTUP', `Server running on http://localhost:${PORT}`);
     logger.success('STARTUP', `Socket.IO initialized and listening for connections`);
-    // Start periodic background tasks (appointment alerts, etc.)
     initScheduler();
 });
 

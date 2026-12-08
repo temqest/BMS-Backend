@@ -789,6 +789,13 @@ const assignStaffToMother = async (req, res, next) => {
             }).catch(() => null);
         }
 
+        if (motherRecord.user_id) {
+            const socketService = req.socketService || require('../../services/socketService');
+            socketService.emitToUser(motherRecord.user_id, 'mother:profile_updated', {
+                assigned_worker_id: assigned_worker_id || null
+            });
+        }
+
         return res.status(200).json({
             message: assigned_worker_id ? "Healthcare staff assigned successfully" : "Assigned staff cleared successfully",
             result: updatedMother
@@ -1766,7 +1773,15 @@ const assignFacilityByCode = async (req, res, next) => {
             where: {
                 OR: orConditions
             },
-            include: { user: true }
+            include: {
+                user: true,
+                assignedWorker: {
+                    select: {
+                        user_id: true,
+                        facility_id: true
+                    }
+                }
+            }
         });
 
         if (!motherRecord || !motherRecord.user) {
@@ -1774,6 +1789,21 @@ const assignFacilityByCode = async (req, res, next) => {
         }
 
         const targetUserId = motherRecord.user.user_id;
+        const isHealthcareStaff = req.user?.role && !['Mother', 'Admin', 'SystemAdmin', 'SuperAdmin'].includes(req.user.role);
+        const facilityChanged = motherRecord.user.facility_id !== staff_facility_id;
+        const workerFromOtherFacility = Boolean(
+            motherRecord.assignedWorker?.facility_id &&
+            motherRecord.assignedWorker.facility_id !== staff_facility_id
+        );
+
+        let nextAssignedWorkerId = motherRecord.assigned_worker_id;
+        if (req.body.assigned_worker_id !== undefined) {
+            nextAssignedWorkerId = req.body.assigned_worker_id || null;
+        } else if (isHealthcareStaff && req.user?.user_id) {
+            nextAssignedWorkerId = req.user.user_id;
+        } else if (facilityChanged || workerFromOtherFacility) {
+            nextAssignedWorkerId = null;
+        }
 
         const updatedUser = await prisma.user.update({
             where: { user_id: targetUserId },
@@ -1783,6 +1813,16 @@ const assignFacilityByCode = async (req, res, next) => {
             },
             include: { facility: true }
         });
+
+        if (nextAssignedWorkerId !== motherRecord.assigned_worker_id) {
+            await prisma.mother.update({
+                where: { mother_id: motherRecord.mother_id },
+                data: {
+                    assigned_worker_id: nextAssignedWorkerId,
+                    updated_at: new Date()
+                }
+            });
+        }
 
         if (staff_facility_id && motherRecord.mother_id) {
             await prisma.mother_Facility_Enrollment.upsert({
@@ -1805,8 +1845,15 @@ const assignFacilityByCode = async (req, res, next) => {
             where: { mother_id: motherRecord.mother_id },
             include: {
                 user: { include: { facility: true } },
+                assignedWorker: { select: SAFE_WORKER_SELECT },
                 facilityEnrollments: { include: { facility: true } }
             }
+        });
+
+        const socketService = req.socketService || require('../../services/socketService');
+        socketService.emitToUser(targetUserId, 'mother:profile_updated', {
+            facility_id: staff_facility_id,
+            assigned_worker_id: nextAssignedWorkerId
         });
 
         return res.status(200).json({

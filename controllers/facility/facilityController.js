@@ -692,12 +692,25 @@ const reassignMotherFacility = async (req, res, next) => {
                     { user_id: mother_id }
                 ]
             },
-            include: { user: true }
+            include: {
+                user: true,
+                assignedWorker: {
+                    select: {
+                        user_id: true,
+                        facility_id: true
+                    }
+                }
+            }
         });
 
         if (!mother) {
             return res.status(404).json({ error: "Mother record not found." });
         }
+
+        const shouldClearAssignedWorker = Boolean(
+            mother.assigned_worker_id &&
+            (!mother.assignedWorker?.facility_id || mother.assignedWorker.facility_id !== target_facility_id)
+        );
 
         const auditNote = notes?.trim()
             ? `Transferred to ${targetFacility.facility_name} by Super Admin: ${notes.trim()}`
@@ -746,6 +759,12 @@ const reassignMotherFacility = async (req, res, next) => {
                     }
                 }
             }),
+            ...(shouldClearAssignedWorker ? [
+                prisma.mother.update({
+                    where: { mother_id: mother.mother_id },
+                    data: { assigned_worker_id: null, updated_at: new Date() }
+                })
+            ] : []),
             ...(mother.user_id ? [
                 prisma.user.update({
                     where: { user_id: mother.user_id },
@@ -753,6 +772,14 @@ const reassignMotherFacility = async (req, res, next) => {
                 })
             ] : [])
         ]);
+
+        if (mother.user_id) {
+            const socketService = req.socketService || require('../../services/socketService');
+            socketService.emitToUser(mother.user_id, 'mother:profile_updated', {
+                facility_id: target_facility_id,
+                assigned_worker_id: shouldClearAssignedWorker ? null : mother.assigned_worker_id
+            });
+        }
 
         return res.status(200).json({
             message: "Mother successfully transferred to new facility",

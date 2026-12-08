@@ -336,14 +336,19 @@ const getAllMessageForUser = async (req, res, next) => {
                 where: { user_id: user_id },
                 include: {
                     assignedWorker: {
-                        select: { user_id: true, first_name: true, last_name: true, role: true, profile_url: true }
+                        select: { user_id: true, first_name: true, last_name: true, role: true, profile_url: true, facility_id: true }
                     }
                 }
             });
 
-            if (motherRecord?.assignedWorker) {
+            const workerMatchesFacility = Boolean(
+                motherRecord?.assignedWorker &&
+                (!currentUser.facility_id || !motherRecord.assignedWorker.facility_id || motherRecord.assignedWorker.facility_id === currentUser.facility_id)
+            );
+
+            if (workerMatchesFacility) {
                 contactUser = motherRecord.assignedWorker;
-            } else if (allMessages.length > 0) {
+            } else if (allMessages.length > 0 && !currentUser.facility_id) {
                 const staffMsg = allMessages.slice().reverse().find(m => m.sender?.role !== 'Mother' || m.receiver?.role !== 'Mother');
                 if (staffMsg) {
                     contactUser = staffMsg.sender?.role !== 'Mother' ? staffMsg.sender : staffMsg.receiver;
