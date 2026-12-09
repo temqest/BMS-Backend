@@ -355,7 +355,7 @@ const registerLabScreening = async (req, res, next) => {
                                 category: "Lab Results",
                                 patient_name: motherName,
                                 security_level: "Confidential",
-                                format: finalFileUrl.endsWith(".pdf") ? "PDF" : "Image",
+                                format: finalFileUrl.split("?")[0].toLowerCase().endsWith(".pdf") ? "PDF" : "Image",
                                 size: "1.0 MB",
                                 file_url: finalFileUrl,
                                 uploaded_by: uploaderLabel,
