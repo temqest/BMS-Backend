@@ -373,9 +373,9 @@ const get_facility_closed_dates = async (req, res, next) => {
 
         const formatted = records.map((r) => {
             const raw = new Date(r.available_date);
-            const y = raw.getFullYear();
-            const m = String(raw.getMonth() + 1).padStart(2, "0");
-            const d = String(raw.getDate()).padStart(2, "0");
+            const y = raw.getUTCFullYear();
+            const m = String(raw.getUTCMonth() + 1).padStart(2, "0");
+            const d = String(raw.getUTCDate()).padStart(2, "0");
             const dateStr = `${y}-${m}-${d}`;
             return {
                 id: r.schedule_id,
