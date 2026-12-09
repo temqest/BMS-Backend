@@ -217,7 +217,7 @@ const getAllAppointments = async (req, res, next) => {
             const facilityCondition = staffFacilityId ? {
                 OR: [
                     { facility_id: staffFacilityId },
-                    { user: { facility_id: staffFacilityId } }
+                    { AND: [{ facility_id: null }, { user: { facility_id: staffFacilityId } }] }
                 ]
             } : {};
 
@@ -248,7 +248,7 @@ const getAllAppointments = async (req, res, next) => {
             whereClause = {
                 OR: [
                     { facility_id: staffFacilityId },
-                    { user: { facility_id: staffFacilityId } }
+                    { AND: [{ facility_id: null }, { user: { facility_id: staffFacilityId } }] }
                 ]
             };
         }
@@ -388,7 +388,7 @@ const getAppointmentsByFacility = async (req, res, next) => {
             where: {
                 OR: [
                     { facility_id: facility_id },
-                    { user: { facility_id: facility_id } }
+                    { AND: [{ facility_id: null }, { user: { facility_id: facility_id } }] }
                 ]
             },
             include: {

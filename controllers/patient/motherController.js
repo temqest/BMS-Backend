@@ -10,6 +10,7 @@ const fs = require('fs');
 
 const checkOtp = require('../../services/otpServices');
 const { logAuditTrail } = require('../../services/auditService');
+const { cancelOpenFacilityAppointmentsOnTransfer } = require('../../services/facilityTransferAccess');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -1789,8 +1790,9 @@ const assignFacilityByCode = async (req, res, next) => {
         }
 
         const targetUserId = motherRecord.user.user_id;
+        const previousFacilityId = motherRecord.user.facility_id;
         const isHealthcareStaff = req.user?.role && !['Mother', 'Admin', 'SystemAdmin', 'SuperAdmin'].includes(req.user.role);
-        const facilityChanged = motherRecord.user.facility_id !== staff_facility_id;
+        const facilityChanged = previousFacilityId !== staff_facility_id;
         const workerFromOtherFacility = Boolean(
             motherRecord.assignedWorker?.facility_id &&
             motherRecord.assignedWorker.facility_id !== staff_facility_id
@@ -1838,6 +1840,16 @@ const assignFacilityByCode = async (req, res, next) => {
                     facility_id: staff_facility_id,
                     status: "Active"
                 }
+            }).catch(() => null);
+        }
+
+        if (facilityChanged && previousFacilityId) {
+            await cancelOpenFacilityAppointmentsOnTransfer(prisma, {
+                userId: targetUserId,
+                sourceFacilityId: previousFacilityId,
+                targetFacilityId: staff_facility_id,
+                targetFacilityName: updatedUser.facility?.facility_name || 'new facility',
+                reasonVerb: 'switched to',
             }).catch(() => null);
         }
 

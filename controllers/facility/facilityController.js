@@ -3,6 +3,7 @@ const validate = require('../../util/validation');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const checkOtp = require('../../services/otpServices');
+const { cancelOpenFacilityAppointmentsOnTransfer } = require('../../services/facilityTransferAccess');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -720,8 +721,8 @@ const reassignMotherFacility = async (req, res, next) => {
             ? `Transferred from previous facility by Super Admin: ${notes.trim()}`
             : `Enrolled via Super Admin facility transfer`;
 
-        const [transferredEnrollments, newEnrollment] = await prisma.$transaction([
-            prisma.mother_Facility_Enrollment.updateMany({
+        const { newEnrollment, cancelledResult } = await prisma.$transaction(async (tx) => {
+            await tx.mother_Facility_Enrollment.updateMany({
                 where: {
                     mother_id: mother.mother_id,
                     ...(sourceFacilityId ? { facility_id: sourceFacilityId } : {}),
@@ -731,8 +732,9 @@ const reassignMotherFacility = async (req, res, next) => {
                     status: 'Transferred',
                     notes: auditNote
                 }
-            }),
-            prisma.mother_Facility_Enrollment.upsert({
+            });
+
+            const enrollmentRecord = await tx.mother_Facility_Enrollment.upsert({
                 where: {
                     mother_id_facility_id: {
                         mother_id: mother.mother_id,
@@ -758,20 +760,32 @@ const reassignMotherFacility = async (req, res, next) => {
                         }
                     }
                 }
-            }),
-            ...(shouldClearAssignedWorker ? [
-                prisma.mother.update({
+            });
+
+            if (shouldClearAssignedWorker) {
+                await tx.mother.update({
                     where: { mother_id: mother.mother_id },
                     data: { assigned_worker_id: null, updated_at: new Date() }
-                })
-            ] : []),
-            ...(mother.user_id ? [
-                prisma.user.update({
+                });
+            }
+
+            if (mother.user_id) {
+                await tx.user.update({
                     where: { user_id: mother.user_id },
                     data: { facility_id: target_facility_id }
-                })
-            ] : [])
-        ]);
+                });
+            }
+
+            const cancelled = await cancelOpenFacilityAppointmentsOnTransfer(tx, {
+                userId: mother.user_id,
+                sourceFacilityId: sourceFacilityId || mother.user?.facility_id || null,
+                targetFacilityId: target_facility_id,
+                targetFacilityName: targetFacility.facility_name,
+                reasonVerb: 'transferred to',
+            });
+
+            return { newEnrollment: enrollmentRecord, cancelledResult: cancelled };
+        });
 
         if (mother.user_id) {
             const socketService = req.socketService || require('../../services/socketService');
@@ -783,7 +797,8 @@ const reassignMotherFacility = async (req, res, next) => {
 
         return res.status(200).json({
             message: "Mother successfully transferred to new facility",
-            result: newEnrollment
+            result: newEnrollment,
+            cancelledAppointmentsCount: cancelledResult.count,
         });
     } catch (error) {
         return next(error);

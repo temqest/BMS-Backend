@@ -3,6 +3,7 @@ const { Prisma } = require('@prisma/client');
 const validate = require('../../util/validation');
 const crypto = require('crypto');
 const { updateWithMVCC } = require('../../services/conflicResolution');
+const { cancelOpenFacilityAppointmentsOnTransfer } = require('../../services/facilityTransferAccess');
 
 const referralPinAttempts = new Map();
 
@@ -532,14 +533,23 @@ const respondToReferral = async (req, res, next) => {
 
         if (['accepted', 'admitted'].includes(normalizedStatus) && existingReferral.to_facility_id) {
             try {
-                const pregnancy = await prisma.pregnancy.findUnique({
-                    where: { pregnancy_id: existingReferral.pregnancy_id },
-                    select: { mother_id: true }
-                });
+                const [pregnancy, toFacility] = await Promise.all([
+                    prisma.pregnancy.findUnique({
+                        where: { pregnancy_id: existingReferral.pregnancy_id },
+                        select: {
+                            mother_id: true,
+                            mother: { select: { user_id: true } }
+                        }
+                    }),
+                    prisma.facility.findUnique({
+                        where: { facility_id: existingReferral.to_facility_id },
+                        select: { facility_name: true }
+                    })
+                ]);
 
                 if (pregnancy?.mother_id) {
-                    await prisma.$transaction([
-                        prisma.mother_Facility_Enrollment.upsert({
+                    await prisma.$transaction(async (tx) => {
+                        await tx.mother_Facility_Enrollment.upsert({
                             where: {
                                 mother_id_facility_id: {
                                     mother_id: pregnancy.mother_id,
@@ -556,8 +566,8 @@ const respondToReferral = async (req, res, next) => {
                                 status: 'Active',
                                 notes: `Automatically enrolled via accepted referral #${referral_id}`
                             }
-                        }),
-                        prisma.mother_Facility_Enrollment.updateMany({
+                        });
+                        await tx.mother_Facility_Enrollment.updateMany({
                             where: {
                                 mother_id: pregnancy.mother_id,
                                 facility_id: existingReferral.from_facility_id,
@@ -567,8 +577,15 @@ const respondToReferral = async (req, res, next) => {
                                 status: 'Transferred',
                                 notes: `Transferred to facility #${existingReferral.to_facility_id} via referral #${referral_id}`
                             }
-                        })
-                    ]);
+                        });
+                        await cancelOpenFacilityAppointmentsOnTransfer(tx, {
+                            userId: pregnancy.mother?.user_id,
+                            sourceFacilityId: existingReferral.from_facility_id,
+                            targetFacilityId: existingReferral.to_facility_id,
+                            targetFacilityName: toFacility?.facility_name || 'receiving facility',
+                            reasonVerb: 'referred & admitted to',
+                        });
+                    });
                 }
             } catch (enrollErr) {
                 console.warn("Failed to auto-enroll mother on referral acceptance:", enrollErr.message);
@@ -1123,14 +1140,23 @@ const respondPublicReferral = async (req, res, next) => {
 
         if (['accepted', 'admitted'].includes(standardStatus) && referral.to_facility_id) {
             try {
-                const pregnancy = await prisma.pregnancy.findUnique({
-                    where: { pregnancy_id: referral.pregnancy_id },
-                    select: { mother_id: true }
-                });
+                const [pregnancy, toFacility] = await Promise.all([
+                    prisma.pregnancy.findUnique({
+                        where: { pregnancy_id: referral.pregnancy_id },
+                        select: {
+                            mother_id: true,
+                            mother: { select: { user_id: true } }
+                        }
+                    }),
+                    prisma.facility.findUnique({
+                        where: { facility_id: referral.to_facility_id },
+                        select: { facility_name: true }
+                    })
+                ]);
 
                 if (pregnancy?.mother_id) {
-                    await prisma.$transaction([
-                        prisma.mother_Facility_Enrollment.upsert({
+                    await prisma.$transaction(async (tx) => {
+                        await tx.mother_Facility_Enrollment.upsert({
                             where: {
                                 mother_id_facility_id: {
                                     mother_id: pregnancy.mother_id,
@@ -1147,8 +1173,8 @@ const respondPublicReferral = async (req, res, next) => {
                                 status: 'Active',
                                 notes: `Automatically enrolled via accepted referral #${referral.referral_id}`
                             }
-                        }),
-                        prisma.mother_Facility_Enrollment.updateMany({
+                        });
+                        await tx.mother_Facility_Enrollment.updateMany({
                             where: {
                                 mother_id: pregnancy.mother_id,
                                 facility_id: referral.from_facility_id,
@@ -1158,8 +1184,15 @@ const respondPublicReferral = async (req, res, next) => {
                                 status: 'Transferred',
                                 notes: `Transferred to facility #${referral.to_facility_id} on ${new Date().toISOString()}`
                             }
-                        })
-                    ]);
+                        });
+                        await cancelOpenFacilityAppointmentsOnTransfer(tx, {
+                            userId: pregnancy.mother?.user_id,
+                            sourceFacilityId: referral.from_facility_id,
+                            targetFacilityId: referral.to_facility_id,
+                            targetFacilityName: toFacility?.facility_name || 'receiving facility',
+                            reasonVerb: 'referred & admitted to',
+                        });
+                    });
                 }
             } catch (enrollErr) {
                 console.warn("[respondPublicReferral] Facility enrollment update notice:", enrollErr.message);

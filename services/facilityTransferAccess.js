@@ -189,9 +189,65 @@ async function verifyFacilityWriteAccess(motherId, user) {
     return { allowed: true };
 }
 
+const OPEN_APPOINTMENT_STATUSES = [
+    'scheduled', 'Scheduled',
+    'confirmed', 'Confirmed',
+    'pending', 'Pending',
+    'active', 'Active'
+];
+
+async function cancelOpenFacilityAppointmentsOnTransfer(tx, {
+    userId,
+    sourceFacilityId = null,
+    targetFacilityId,
+    targetFacilityName = 'another facility',
+    reasonVerb = 'transferred to',
+}) {
+    if (!userId || !targetFacilityId) return { count: 0, cancelledIds: [] };
+
+    const facilityFilter = sourceFacilityId
+        ? { facility_id: sourceFacilityId }
+        : { facility_id: { not: targetFacilityId } };
+
+    const openAppointments = await tx.appointment.findMany({
+        where: {
+            user_id: userId,
+            ...facilityFilter,
+            status: { in: OPEN_APPOINTMENT_STATUSES },
+        },
+        select: { appointment_id: true, reason: true },
+    });
+
+    if (openAppointments.length === 0) return { count: 0, cancelledIds: [] };
+
+    const transferNote = `Auto-cancelled: Mother ${reasonVerb} ${targetFacilityName}`;
+    for (const appt of openAppointments) {
+        const existingReason = (appt.reason || '').trim();
+        const nextReason = existingReason.includes('Auto-cancelled:')
+            ? existingReason
+            : existingReason
+                ? `${existingReason} (${transferNote})`
+                : transferNote;
+        await tx.appointment.update({
+            where: { appointment_id: appt.appointment_id },
+            data: {
+                status: 'cancelled',
+                reason: nextReason,
+                version: { increment: 1 },
+            },
+        });
+    }
+
+    return {
+        count: openAppointments.length,
+        cancelledIds: openAppointments.map((a) => a.appointment_id),
+    };
+}
+
 module.exports = {
     isSuperAdminUser,
     getTransferVisitDateFilter,
     verifyFacilityReadAccess,
-    verifyFacilityWriteAccess
+    verifyFacilityWriteAccess,
+    cancelOpenFacilityAppointmentsOnTransfer
 };
