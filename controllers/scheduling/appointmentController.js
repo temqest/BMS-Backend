@@ -3,6 +3,57 @@ const validate = require('../../util/validation');
 const { updateWithMVCC } = require('../../services/conflicResolution');
 const { resolveEntityId } = require('../../middleware/idResolver');
 
+const APP_TIMEZONE = 'Asia/Manila';
+
+const formatDateKeyInTimeZone = (date, timeZone = APP_TIMEZONE) => {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(date);
+
+    const year = parts.find((p) => p.type === 'year')?.value;
+    const month = parts.find((p) => p.type === 'month')?.value;
+    const day = parts.find((p) => p.type === 'day')?.value;
+    return `${year}-${month}-${day}`;
+};
+
+const extractCalendarDateKey = (value) => {
+    if (!value) return null;
+
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        const datePrefixMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (datePrefixMatch) {
+            const year = Number(datePrefixMatch[1]);
+            const month = Number(datePrefixMatch[2]);
+            const day = Number(datePrefixMatch[3]);
+            const check = new Date(Date.UTC(year, month - 1, day));
+            if (
+                check.getUTCFullYear() === year &&
+                check.getUTCMonth() === month - 1 &&
+                check.getUTCDate() === day
+            ) {
+                return `${datePrefixMatch[1]}-${datePrefixMatch[2]}-${datePrefixMatch[3]}`;
+            }
+            return null;
+        }
+    }
+
+    const parsed = value instanceof Date ? value : new Date(value);
+    if (isNaN(parsed.getTime())) return null;
+
+    return formatDateKeyInTimeZone(parsed, 'UTC');
+};
+
+const isPastCalendarDate = (value) => {
+    const targetKey = extractCalendarDateKey(value);
+    if (!targetKey) return false;
+    const todayKey = formatDateKeyInTimeZone(new Date(), APP_TIMEZONE);
+    return targetKey < todayKey;
+};
+
 const sortAppointments = (appointments) => {
     if (!Array.isArray(appointments)) return appointments;
 
@@ -52,6 +103,15 @@ const createAppointment = async (req, res, next) => {
             appointment_type,
             reason,
         } = req.body;
+
+        const appointmentDateKey = extractCalendarDateKey(appointment_date);
+        if (!appointmentDateKey) {
+            return res.status(400).json({ error: "A valid appointment date is required." });
+        }
+
+        if (isPastCalendarDate(appointmentDateKey)) {
+            return res.status(400).json({ error: "Appointment date cannot be in the past. Please select today or a future date." });
+        }
 
         const lookupId = user_id || mother_id;
         let userRecord = null;
@@ -435,7 +495,17 @@ const updateAppointment = async (req, res, next) => {
         appointment_id = resolvedId;
 
         const { strategy, version, ...clientData } = req.body;
-        if (clientData.appointment_date) {
+        if (clientData.appointment_date !== undefined && clientData.appointment_date !== null) {
+            const newDateKey = extractCalendarDateKey(clientData.appointment_date);
+            if (!newDateKey) {
+                return res.status(400).json({ error: "A valid appointment date is required." });
+            }
+
+            const existingDateKey = extractCalendarDateKey(record.appointment_date);
+            if (newDateKey !== existingDateKey && isPastCalendarDate(newDateKey)) {
+                return res.status(400).json({ error: "Appointment date cannot be rescheduled to a past date. Please select today or a future date." });
+            }
+
             clientData.appointment_date = new Date(clientData.appointment_date);
         }
 
