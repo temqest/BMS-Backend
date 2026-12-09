@@ -295,20 +295,43 @@ const deleteFacility = async (req, res, next) => {
             return res.status(400).json({ error: "Facility ID is required" });
         }
 
-        if (!(await validate.isFacilityExist(facility_id))) {
+        const facility = await prisma.facility.findUnique({
+            where: { facility_id }
+        });
+
+        if (!facility) {
             return res.status(404).json({ error: "Facility not found" });
         }
 
-        const relatedUsers = await prisma.user.count({ where: { facility_id } });
-        const relatedEnrollments = await prisma.mother_Facility_Enrollment.count({ where: { facility_id } });
-        if (relatedUsers > 0 || relatedEnrollments > 0) {
-            return res.status(400).json({ 
-                error: "Cannot delete facility with active staff members or enrolled mothers. Deactivate or reassign them first." 
-            });
+        if (facility.is_active !== false) {
+            const relatedUsers = await prisma.user.count({ where: { facility_id } });
+            const relatedEnrollments = await prisma.mother_Facility_Enrollment.count({ where: { facility_id } });
+            if (relatedUsers > 0 || relatedEnrollments > 0) {
+                return res.status(400).json({ 
+                    error: "Cannot delete an active facility with staff members or enrolled mothers. Deactivate the facility or reassign them first." 
+                });
+            }
         }
 
-        await prisma.facility.delete({
-            where: { facility_id: facility_id }
+        await prisma.$transaction(async (tx) => {
+            await tx.user.updateMany({
+                where: { facility_id },
+                data: { facility_id: null, is_active: false }
+            });
+            await tx.appointment.updateMany({
+                where: { facility_id },
+                data: { facility_id: null }
+            });
+            await tx.online_Referral.updateMany({
+                where: { to_facility_id: facility_id },
+                data: { to_facility_id: null }
+            });
+            await tx.online_Referral.deleteMany({
+                where: { from_facility_id: facility_id }
+            });
+            await tx.facility.delete({
+                where: { facility_id }
+            });
         });
 
         return res.status(200).json({
