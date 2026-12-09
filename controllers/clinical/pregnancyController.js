@@ -105,10 +105,15 @@ const registerPregnancy = async (req, res, next) => {
         const parsedHeightCm = (height_cm !== undefined && height_cm !== null && height_cm !== '') ? parseFloat(height_cm) : null;
         const parsedBmi = (bmi_1st_trimester !== undefined && bmi_1st_trimester !== null && bmi_1st_trimester !== '') ? parseFloat(bmi_1st_trimester) : null;
 
+        const parsedRegDate = req.body.date_of_registration ? new Date(req.body.date_of_registration) : null;
+        const effectiveRegDate = parsedRegDate && !Number.isNaN(parsedRegDate.getTime()) && parsedRegDate <= today
+            ? parsedRegDate
+            : today;
+
         const pregnancy = await prisma.pregnancy.create({
             data: {
                 mother_id: targetMotherId,
-                date_of_registration: today,
+                date_of_registration: effectiveRegDate,
                 lmp_date: Lmp_Date,
                 edd_date: parsedEddDate,
                 gravida: Number(gravida),

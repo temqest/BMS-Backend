@@ -152,10 +152,16 @@ const registerPrenatalVisit = async (req, res, next) => {
             : (assessment.risk_level === "MODERATE" ? "Moderate Risk" : "Low Risk");
         const finalRiskLevel = risk_level_assessed || defaultAssessedRisk;
 
+        const parsedVisitDate = req.body.visit_date ? new Date(req.body.visit_date) : null;
+        const validVisitDate = parsedVisitDate && !Number.isNaN(parsedVisitDate.getTime()) && parsedVisitDate <= new Date()
+            ? parsedVisitDate
+            : undefined;
+
         const newPrenatalVisit = await prisma.prenatalVisit.create({
             data: {
                 pregnancy_id: targetPregnancyId,
                 health_worker_id: healthWorkerIdToUse,
+                ...(validVisitDate ? { visit_date: validVisitDate } : {}),
                 trimester: trimester,
                 visit_number: visit_number,
                 age_of_gestation_weeks: age_of_gestation_weeks,
