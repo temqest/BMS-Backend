@@ -12,10 +12,19 @@ if (!JWT_SECRET) {
 
 const registerFacility = async (req, res, next) => {
     try {
-        const { facility_name, address, contact_number, email, type } = req.body;
+        const { facility_name, address, contact_number, email, type, daily_appointment_warning_limit } = req.body;
 
         if (!facility_name || !facility_name.trim() || !address || !address.trim() || !type || !type.trim()) {
             return res.status(400).json({ error: "Required fields are missing for facility registration (facility_name, address, type)" });
+        }
+
+        let warningLimit = 10;
+        if (daily_appointment_warning_limit !== undefined && daily_appointment_warning_limit !== null && daily_appointment_warning_limit !== "") {
+            const parsedLimit = Number.parseInt(String(daily_appointment_warning_limit), 10);
+            if (Number.isNaN(parsedLimit) || parsedLimit < 1 || parsedLimit > 500) {
+                return res.status(400).json({ error: "Daily appointment warning limit must be a whole number between 1 and 500." });
+            }
+            warningLimit = parsedLimit;
         }
 
         const trimmedName = facility_name.trim();
@@ -54,6 +63,7 @@ const registerFacility = async (req, res, next) => {
                 contact_number: trimmedContact,
                 email: trimmedEmail,
                 type: trimmedType,
+                daily_appointment_warning_limit: warningLimit,
             }
         });
 
@@ -246,7 +256,7 @@ const searchFacility = async (req, res, next) => {
 const updateFacility = async (req, res, next) => {
     try {
         const facility_id = req.params.facility_id || req.body.facility_id || req.query.facility_id || req.user?.facility_id;
-        const { facility_name, contact_number, address, email, type, facility_profile_url } = req.body;
+        const { facility_name, contact_number, address, email, type, facility_profile_url, daily_appointment_warning_limit } = req.body;
 
         if (!facility_id) {
             return res.status(400).json({ error: "Facility ID is required" });
@@ -260,15 +270,25 @@ const updateFacility = async (req, res, next) => {
             return res.status(404).json({ error: "Facility not found" });
         }
 
+        let nextWarningLimit = isFacilityExist.daily_appointment_warning_limit ?? 10;
+        if (daily_appointment_warning_limit !== undefined && daily_appointment_warning_limit !== null && daily_appointment_warning_limit !== "") {
+            const parsedLimit = Number.parseInt(String(daily_appointment_warning_limit), 10);
+            if (Number.isNaN(parsedLimit) || parsedLimit < 1 || parsedLimit > 500) {
+                return res.status(400).json({ error: "Daily appointment warning limit must be a whole number between 1 and 500." });
+            }
+            nextWarningLimit = parsedLimit;
+        }
+
         const updatedFacility = await prisma.facility.update({
             where: { facility_id: facility_id },
             data: {
-                facility_name: facility_name,
-                address: address,
-                contact_number: contact_number,
-                email: email,
-                type: type,
+                facility_name: facility_name !== undefined ? facility_name : isFacilityExist.facility_name,
+                address: address !== undefined ? address : isFacilityExist.address,
+                contact_number: contact_number !== undefined ? contact_number : isFacilityExist.contact_number,
+                email: email !== undefined ? email : isFacilityExist.email,
+                type: type !== undefined ? type : isFacilityExist.type,
                 facility_profile_url: facility_profile_url !== undefined ? facility_profile_url : isFacilityExist.facility_profile_url,
+                daily_appointment_warning_limit: nextWarningLimit,
             },
         });
 
@@ -438,6 +458,7 @@ const viewAllFacility = async (req, res, next) => {
                 email: true,
                 type: true,
                 facility_profile_url: true,
+                daily_appointment_warning_limit: true,
                 is_active: true
             }
         });
@@ -531,7 +552,10 @@ const getFacilityHubDetails = async (req, res, next) => {
                             }
                         }
                     },
-                    orderBy: { enrolled_at: 'desc' },
+                    orderBy: [
+                        { mother: { user: { first_name: 'asc' } } },
+                        { mother: { user: { last_name: 'asc' } } },
+                    ],
                     take: 50
                 },
                 onlineReferralsFrom: {

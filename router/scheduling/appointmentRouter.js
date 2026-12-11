@@ -6,6 +6,7 @@ const {
     getAppointmentById,
     getAppointmentsByUser,
     getAppointmentsByFacility,
+    getDailyAppointmentStatus,
     updateAppointment,
     cancelAppointment,
     deleteAppointment,
@@ -22,6 +23,8 @@ router.put('/update/:appointment_id', verifyToken, checkUserRole(allowedRoles), 
 router.put('/cancel/:appointment_id', verifyToken, checkUserRole(allowedRoles), cancelAppointment);
 
 router.delete('/delete/:appointment_id', verifyToken, checkUserRole(clinicalStaffRoles), deleteAppointment);
+
+router.get('/daily-status', verifyToken, checkUserRole(allowedRoles), getDailyAppointmentStatus);
 
 router.get('/get/:appointment_id', verifyToken, checkUserRole(allowedRoles), getAppointmentById);
 

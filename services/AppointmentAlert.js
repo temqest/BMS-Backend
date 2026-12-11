@@ -90,7 +90,8 @@ async function sendAppointmentAlert(appointments, days_before = null) {
                 subject = `Reminder: Appointment in ${days_before} Days`;
             }
 
-            const message = `Dear ${user.first_name} ${user.last_name}, this is a reminder for your ${app.appointment_type || 'appointment'} at ${facility_name} scheduled for ${timingText}.`;
+            const queueNote = app.queue_number ? ` Your assigned queue number is #${app.queue_number}.` : '';
+            const message = `Dear ${user.first_name} ${user.last_name}, this is a reminder for your ${app.appointment_type || 'appointment'} at ${facility_name} scheduled for ${timingText}.${queueNote}`;
             
             if (app.user_id) {
                 sendPush.sendNotificationToUser(app.user_id, subject, message, {
