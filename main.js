@@ -11,6 +11,7 @@ const authRouter = require('./router/auth/authRouter');
 const faciliityRouter = require('./router/facility/facilityRouter');
 const motherRouter = require('./router/patient/motherRouter');
 const shareRouter = require('./router/patient/shareRouter');
+const selfMonitoringRouter = require('./router/patient/selfMonitoringRouter');
 const pregnancyRouter = require('./router/clinical/pregnancyRouter');
 const prenatalVisitRouter = require('./router/clinical/prenatalVisitRouter');
 const supplementRouter = require('./router/clinical/supplementRouter');
@@ -143,6 +144,7 @@ app.use('/api/v1/facility', faciliityRouter);
 app.use('/api/v1/mother', motherRouter);
 app.use('/api/v1/mother', shareRouter);
 app.use('/api/v1/share', shareRouter);
+app.use('/api/v1/self-monitoring', selfMonitoringRouter);
 
 app.use('/api/v1/pregnancy', pregnancyRouter);
 

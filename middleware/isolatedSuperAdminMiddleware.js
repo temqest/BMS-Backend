@@ -770,7 +770,7 @@ const isolatedSuperAdminGuard = async (req, res, next) => {
         }
 
         const motherOversightMatch = method === 'GET'
-            ? path.match(/^\/(?:mother\/(?:composite|get|search)|pregnancy\/mother|prenatal-visit\/mother|supplement\/get\/mother|lab-screening\/get\/mother|appointment\/get\/user)\/([^/]+)$/) ||
+            ? path.match(/^\/(?:mother\/(?:composite|get|search)|pregnancy\/mother|prenatal-visit\/mother|supplement\/get\/mother|lab-screening\/get\/mother|appointment\/get\/user|self-monitoring\/mother)\/([^/]+)$/) ||
               path.match(/^\/mother\/([^/]+)\/facilities$/)
             : null;
         if (motherOversightMatch) {

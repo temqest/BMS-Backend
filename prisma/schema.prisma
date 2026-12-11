@@ -9,17 +9,18 @@ datasource db {
 }
 
 model Facility {
-  facility_id          String   @id @default(uuid())
-  facility_name        String
-  address              String
-  contact_number       String
-  email                String
-  type                 String
-  facility_profile_url String?
-  is_active            Boolean  @default(true)
-  created_at           DateTime @default(now())
-  updated_at           DateTime @default(now()) @updatedAt
-  version              Int      @default(1)
+  facility_id                     String   @id @default(uuid())
+  facility_name                   String
+  address                         String
+  contact_number                  String
+  email                           String
+  type                            String
+  facility_profile_url            String?
+  daily_appointment_warning_limit Int      @default(10)
+  is_active                       Boolean  @default(true)
+  created_at                      DateTime @default(now())
+  updated_at                      DateTime @default(now()) @updatedAt
+  version                         Int      @default(1)
 
   users               User[]
   onlineReferralsFrom Online_Referral[] @relation("FromFacility")
@@ -89,6 +90,7 @@ model Mother {
   shareLinks          Mother_Share_Link[]
   facilityEnrollments Mother_Facility_Enrollment[]
   facilityDocuments   Facility_Document[]
+  selfVitalLogs       Mother_Self_Vital[]
 
   @@index([assigned_worker_id])
   @@index([created_by_id])
@@ -156,6 +158,7 @@ model Pregnancy {
   cdssAlerts             CDSS_Alert[]
   onlineReferrals        Online_Referral[]
   deliveryOutcomes       Delivery_Outcome[]
+  selfVitalLogs          Mother_Self_Vital[]
 
   @@index([mother_id])
   @@index([pregnancy_status])
@@ -381,18 +384,19 @@ model postpartum_visit {
   @@index([delivery_id])
 }
 
-//Appointment Schema
 model Appointment {
   appointment_id   String   @id @default(uuid())
   user_id          String
   facility_id      String?
   appointment_date DateTime @default(now())
   appointment_time String
-  appointment_type String   @default("Prenatal Visit") // e.g. "Prenatal Visit", "Postpartum Checkup", "Immunization", "Consultation"
+  appointment_type String   @default("Prenatal Visit")
   reason           String?
-  status           String   @default("scheduled")      // e.g. "scheduled", "completed", "cancelled", "missed"
+  status           String   @default("scheduled")
+  queue_number     Int?
   sync_status      String   @default("synced")
   version          Int      @default(1)
+  created_at       DateTime @default(now())
   updated_at       DateTime @default(now()) @updatedAt
 
   user     User      @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
@@ -403,6 +407,7 @@ model Appointment {
   @@index([appointment_date])
   @@index([status])
   @@index([facility_id, appointment_date, status])
+  @@index([facility_id, appointment_date, appointment_time, status])
   @@index([user_id, appointment_date])
 }
 
@@ -551,5 +556,32 @@ model Staff_Schedule {
   user User @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
 
   @@index([user_id])
+}
+
+model Mother_Self_Vital {
+  log_id               String   @id @default(uuid())
+  mother_id            String
+  pregnancy_id         String?
+  recorded_date        DateTime @default(now())
+  period               String   @default("morning")
+  bp_systolic          Int
+  bp_diastolic         Int
+  pulse_rate_bpm       Int?
+  weight_kg            Decimal?
+  temperature_celsius  Decimal?
+  fetal_movement_count Int?
+  symptoms             String?
+  notes                String?
+  sync_status          String   @default("synced")
+  version              Int      @default(1)
+  created_at           DateTime @default(now())
+  updated_at           DateTime @default(now()) @updatedAt
+
+  mother    Mother     @relation(fields: [mother_id], references: [mother_id], onDelete: Cascade)
+  pregnancy Pregnancy? @relation(fields: [pregnancy_id], references: [pregnancy_id], onDelete: SetNull)
+
+  @@index([mother_id, recorded_date])
+  @@index([mother_id, period])
+  @@index([pregnancy_id])
 }
 

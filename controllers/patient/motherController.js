@@ -979,7 +979,7 @@ const getAllActiveMother = async (req, res, next) => {
             LEFT JOIN "User" w ON w.user_id = m.assigned_worker_id
             LEFT JOIN "User" c ON c.user_id = m.created_by_id
             WHERE ${condition}
-            ORDER BY m.updated_at DESC
+            ORDER BY LOWER(COALESCE(u.first_name, '')) ASC, LOWER(COALESCE(u.last_name, '')) ASC
         `;
 
         return res.status(200).json({
@@ -1402,6 +1402,10 @@ const getAllMother = async (req, res, next) => {
 
         const allMothers = await prisma.mother.findMany({
             where: whereCondition,
+            orderBy: [
+                { user: { first_name: "asc" } },
+                { user: { last_name: "asc" } }
+            ],
             include: {
                 user: { select: SAFE_USER_SELECT },
                 assignedWorker: { select: SAFE_WORKER_SELECT },
@@ -1505,6 +1509,10 @@ const getAllActiveMotherByFacility = async (req, res, next) => {
 
         const facilityMothers = await prisma.mother.findMany({
             where: whereCondition,
+            orderBy: [
+                { user: { first_name: "asc" } },
+                { user: { last_name: "asc" } }
+            ],
             include: {
                 user: { select: SAFE_USER_SELECT },
                 assignedWorker: { select: SAFE_WORKER_SELECT },
